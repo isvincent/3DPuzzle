@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>1-15 數字推盤・奇幻工坊廣場</title>
+  <meta name="description" content="3D 互動 1-15 數字推盤（4×4 十五格謎題）：保證有解的洗牌、提示一步、日夜切換、音效與八音盒背景音樂，可安裝為 App 並離線遊玩。" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="color-scheme" content="dark" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="數字推盤" />
+  <meta name="application-name" content="數字推盤" />
+
+  <!-- 社群分享預覽 -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="1-15 數字推盤・奇幻工坊廣場" />
+  <meta property="og:description" content="在 3D 奇幻工坊廣場裡挑戰經典 4×4 數字推盤，可安裝、可離線。" />
+  <meta property="og:image" content="icons/icon-512.png" />
+
+  <!-- 字型 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" />
+
+  <!-- import map 必須放在任何 module / modulepreload 之前，否則 "three" 可能無法解析 -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <!-- 提早下載 3D 引擎 -->
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/build/three.module.js" />
+  <link rel="modulepreload" href="https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js" />
+
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Tone.js 音效（延遲載入，不阻擋畫面） -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js" defer></script>
+</head>
+<body>
+  <!-- 3D 場景 -->
+  <div id="canvas-container" role="application" aria-label="3D 數字推盤場景：點擊方塊滑動，拖曳旋轉視角，雙指或滾輪縮放；鍵盤可用方向鍵移動"></div>
+
+  <!-- 載入畫面 -->
+  <div id="loading-overlay" class="loader" role="status" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="loader-title" id="loader-title">奇幻工坊廣場 載入中…</p>
+    <p class="loader-sub" id="loader-sub">正在組裝 3D 齒輪、鐘樓與可愛小動物</p>
+    <button id="btn-reload" class="btn btn--amber" type="button" hidden>重新載入</button>
+  </div>
+
+  <!-- 上方 HUD：標題與即時數據 -->
+  <header class="hud-top">
+    <div class="glass brand">
+      <span class="brand-icon" aria-hidden="true">⚙️</span>
+      <div>
+        <h1 class="brand-title">1-15 數字推盤・奇幻工坊</h1>
+        <p class="brand-sub">點擊方塊滑動｜點擊人物與小動物互動｜拖曳旋轉縮放</p>
+      </div>
+    </div>
+
+    <div class="glass stats">
+      <div class="stat">
+        <span class="stat-label">移動步數</span>
+        <span id="stat-moves" class="stat-value c-amber">0</span>
+      </div>
+      <span class="stat-sep" aria-hidden="true"></span>
+      <div class="stat">
+        <span class="stat-label">經過時間</span>
+        <span id="stat-time" class="stat-value c-sky">00:00</span>
+      </div>
+      <span class="stat-sep" aria-hidden="true"></span>
+      <div class="stat">
+        <span class="stat-label">完成進度</span>
+        <span id="stat-progress" class="stat-value c-emerald">0%</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 角色 / 小動物對話泡泡 -->
+  <div id="speech-bubble" class="bubble" role="status" aria-live="polite" hidden>
+    <div class="glass bubble-inner">
+      <div id="bubble-icon" class="bubble-icon" aria-hidden="true">🐧</div>
+      <div>
+        <div id="bubble-name" class="bubble-name">企鵝波波</div>
+        <div id="bubble-text" class="bubble-text">啾啾！加油，快把數字排整齊吧！</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 下方控制列 -->
+  <nav class="controls" aria-label="遊戲控制">
+    <div class="glass controls-bar">
+      <button id="btn-panorama" class="btn" type="button" title="回到最佳全景視角">
+        <span class="btn-icon" aria-hidden="true">🌄</span><span class="btn-label">回到全景</span>
+      </button>
+      <button id="btn-topview" class="btn" type="button" title="俯視專注解謎視角">
+        <span class="btn-icon" aria-hidden="true">🎯</span><span class="btn-label">俯視解謎</span>
+      </button>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <button id="btn-shuffle" class="btn btn--amber" type="button" title="重新洗牌（保證有解）">
+        <span class="btn-icon" aria-hidden="true">🔀</span><span class="btn-label">重新洗牌</span>
+      </button>
+      <button id="btn-hint" class="btn btn--emerald" type="button" title="標示建議移動的方塊">
+        <span class="btn-icon" aria-hidden="true">💡</span><span class="btn-label">提示一步</span>
+      </button>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <button id="btn-daynight" class="btn" type="button" title="切換白天與夜晚氛圍" aria-pressed="false">
+        <span id="icon-daynight" class="btn-icon" aria-hidden="true">🌙</span><span id="label-daynight" class="btn-label">夜晚模式</span>
+      </button>
+      <button id="btn-sfx" class="btn is-on" type="button" title="切換互動音效" aria-pressed="true">
+        <span id="icon-sfx" class="btn-icon" aria-hidden="true">🔊</span><span class="btn-label">音效</span>
+      </button>
+      <button id="btn-bgm" class="btn" type="button" title="切換八音盒背景音樂" aria-pressed="false">
+        <span class="btn-icon" aria-hidden="true">🎵</span><span class="btn-label">背景樂</span>
+      </button>
+      <button id="btn-install" class="btn" type="button" title="安裝成 App，可離線遊玩" hidden>
+        <span class="btn-icon" aria-hidden="true">📲</span><span class="btn-label">安裝 App</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 通關慶祝視窗 -->
+  <div id="victory-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="win-title" hidden>
+    <div class="glass modal-card">
+      <div class="modal-emoji" aria-hidden="true">🏆✨🎉</div>
+      <h2 id="win-title" class="modal-title">完美通關！</h2>
+      <p class="modal-text">整個奇幻工坊廣場的夥伴都在為你歡呼！</p>
+      <div class="win-grid">
+        <div class="stat">
+          <span class="stat-label">總移動步數</span>
+          <span id="win-moves" class="stat-value c-amber">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">通關時間</span>
+          <span id="win-time" class="stat-value c-sky">00:00</span>
+        </div>
+      </div>
+      <p id="win-best" class="win-best"></p>
+      <div class="modal-actions">
+        <button id="btn-win-replay" class="btn btn--amber" type="button">再玩一局</button>
+        <button id="btn-win-close" class="btn btn--ghost" type="button">欣賞慶祝</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PWA 訊息（更新、離線） -->
+  <div id="toast" class="glass toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-action" class="btn btn--amber" type="button" hidden></button>
+  </div>
+
+  <noscript>
+    <div class="loader"><p class="loader-title">需要啟用 JavaScript 才能遊玩</p></div>
+  </noscript>
+
+  <script src="js/pwa.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
